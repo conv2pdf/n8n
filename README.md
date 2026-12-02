@@ -33,11 +33,11 @@ Follow the [community nodes installation guide](https://docs.n8n.io/integrations
 | PDF | Unlock | Remove a password you know, or the printing and copying restrictions |
 | Web Page | Convert URL to PDF | The web page at an address, as it prints in a browser |
 | Web Page | Convert HTML File to PDF | An HTML file, as it prints in a browser |
-| Account | Get Quota | Plan, usage and limits of the API key |
+| Account | Get Quota | Balance, usage and expiry date of the API key |
 
 ## Credentials
 
-1. Create an account on [conv2pdf.com](https://conv2pdf.com/en/api/). The Dev plan includes 300 free conversions, valid for 12 months; see [pricing](https://conv2pdf.com/en/api/pricing/) for the paid plans.
+1. Create an account on [conv2pdf.com](https://conv2pdf.com/en/api/). The free trial includes 100 conversions, valid for 12 months; after that, you buy [packs](https://conv2pdf.com/en/api/pricing/) when you need them, with no subscription.
 2. Create an API key, which starts with `cpdf_live_`, in the **Developer** tab of your dashboard. Conv2pdf shows it only once, at creation.
 3. In n8n, create a **Conv2pdf API** credential and paste the key. The credential test reads your quota, which uses no conversion.
 
@@ -47,10 +47,10 @@ Follow the [community nodes installation guide](https://docs.n8n.io/integrations
 - **Protected PDFs.** Add Page Numbers, Add Watermark, Compress, Convert to Images, Convert to Word, Extract Pages, Rotate and Split open a PDF that asks for a password when you give it in **Options > PDF Password**. The result has no password. For Merge, unlock the protected PDFs first.
 - **Pages and Numbers.** A Pages document keeps its `.pages` name in the binary field: only the name tells it from a Numbers spreadsheet, which Conv2pdf does not convert, like Keynote presentations.
 - **Web pages.** Convert URL to PDF takes the address of a public web page, which Conv2pdf opens without signing in; addresses of a private or local network are refused. Both web page operations print the page as a browser would, with its print styles: text stays selectable and links clickable, the page size and margins come from the page, A4 with 1 cm margins otherwise. The page cannot read local files or reach a private network.
-- **Merge.** In *One File per Input Item* mode, the node merges the file of every input item, in order, into a single PDF. In *Several Files in Each Item* mode, it merges the binary fields you list, such as `data, data_1`, into one PDF per item. The Dev plan merges 2 files at a time, paid plans up to 20.
+- **Merge.** In *One File per Input Item* mode, the node merges the file of every input item, in order, into a single PDF. In *Several Files in Each Item* mode, it merges the binary fields you list, such as `data, data_1`, into one PDF per item. Merging takes 2 files at a time during the free trial, up to 20 from the first pack.
 - **Result.** The converted file comes out in the `data` binary field, or the one set in **Options**. The node then deletes the job from Conv2pdf; turn **Delete From Server After Download** off to keep it, and Conv2pdf deletes it after one hour.
-- **Limits.** Files can weigh up to 10 MB on the Dev plan and 200 MB on paid plans. The API accepts 20 conversions per minute per API key: when it asks to slow down, or when its queue is full, the node waits for the delay the API gives (`Retry-After`) and tries again, up to five times.
-- **Errors.** With the node's **On Error** setting on *Continue*, a failed item comes out with an `error` field and the others carry on. A rejected API key, a spent quota, expired trial credits or an unreachable API stop the requests for the rest of the run. A failure on Conv2pdf's side, a file refused on arrival and a refused setting, such as a page range, do not count against your quota; a file refused after it has been read (unreadable, scanned, too many pages) does.
+- **Limits.** Files can weigh up to 10 MB during the free trial and 200 MB from the first pack. The API accepts 20 conversions per minute per API key: when it asks to slow down, or when its queue is full, the node waits for the delay the API gives (`Retry-After`) and tries again, up to five times.
+- **Errors.** With the node's **On Error** setting on *Continue*, a failed item comes out with an `error` field and the others carry on. A rejected API key, a balance used up or expired, or an unreachable API stop the requests for the rest of the run. A failure on Conv2pdf's side, a file refused on arrival and a refused setting, such as a page range, do not count against your quota; a file refused after it has been read (unreadable, scanned, too many pages) does.
 - **AI agents.** The n8n AI Agent can use the node as a tool, for example to check the remaining quota. File operations need their input file in a binary field, which agents do not pass.
 
 Every request carries `User-Agent: n8n-nodes-conv2pdf/<version>`. Mention it when you contact support: it tells your calls apart in the API's logs.
@@ -63,7 +63,7 @@ Each output item carries the converted file in its binary field, and the convers
 |---|---|
 | `job_id` | Identifier of the conversion job |
 | `size_bytes` | Size of the converted file |
-| `quota` | Plan, usage and limits of the API key after this conversion |
+| `quota` | Balance, usage and expiry date of the API key after this conversion |
 
 **Account > Get Quota** returns the `quota` object on its own. The full reference is in the [API documentation](https://conv2pdf.com/en/api/docs/).
 

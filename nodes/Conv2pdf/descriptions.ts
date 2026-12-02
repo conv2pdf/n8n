@@ -270,7 +270,7 @@ export const properties: INodeProperties[] = [
 			{
 				name: 'Get Quota',
 				value: 'getQuota',
-				description: 'Get the plan, usage and limits of the API key',
+				description: 'Get the balance, usage and expiry date of the API key',
 				action: 'Get the quota of the API key',
 			},
 		],

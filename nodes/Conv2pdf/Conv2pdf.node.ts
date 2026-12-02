@@ -226,7 +226,7 @@ export class Conv2pdf implements INodeType {
 		}
 
 		// Set once no other request of the run can succeed: the key is rejected, the quota is
-		// used up, the trial has expired or the API is unreachable.
+		// used up or has expired, or the API is unreachable.
 		let stopError: NodeError | undefined;
 		for (let i = 0; i < items.length; i++) {
 			if (stopError) {

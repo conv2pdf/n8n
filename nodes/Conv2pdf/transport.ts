@@ -80,12 +80,12 @@ const MESSAGES: Record<string, [message: string, description?: string]> = {
 	],
 	account_not_provisioned: ['This API key has no Conv2pdf API account'],
 	quota_exceeded: [
-		'The Conv2pdf quota of this API key is used up',
-		`Paid plans renew their quota every month, the Dev trial does not. Plans: ${PRICING_URL}`,
+		'The Conv2pdf balance of this API key is used up',
+		`Buy a pack to keep converting: ${PRICING_URL}`,
 	],
 	credits_expired: [
-		'The Conv2pdf trial credits have expired',
-		`Choose a plan to keep converting: ${PRICING_URL}`,
+		'The Conv2pdf balance of this API key has expired',
+		`Buy a pack to keep converting: ${PRICING_URL}`,
 	],
 	rate_limited: [
 		'Conv2pdf rate limit reached',
@@ -96,12 +96,12 @@ const MESSAGES: Record<string, [message: string, description?: string]> = {
 		'The node waited and retried several times. Try again in a minute.',
 	],
 	file_too_large: [
-		'The file is larger than your Conv2pdf plan allows',
-		`The Dev plan accepts 10 MB per file, paid plans 200 MB: ${PRICING_URL}`,
+		'The file is larger than your Conv2pdf account allows',
+		`Files can weigh 10 MB during the free trial, 200 MB from the first pack: ${PRICING_URL}`,
 	],
 	plan_limit_files: [
-		'Your Conv2pdf plan does not allow that many files in one request',
-		`The Dev plan merges 2 files at a time, paid plans up to 20: ${PRICING_URL}`,
+		'Your Conv2pdf account does not allow that many files in one request',
+		`Merging takes 2 files at a time during the free trial, up to 20 from the first pack: ${PRICING_URL}`,
 	],
 	not_enough_files: ['This operation needs more files', 'Merging needs at least 2 PDFs.'],
 	too_many_files: ['This operation received too many files', 'Merging accepts up to 20 PDFs.'],

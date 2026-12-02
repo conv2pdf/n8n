@@ -44,7 +44,7 @@ function api(overrides = {}) {
 			return file('PDF', 'report.pdf', 'application/pdf');
 		}
 		if (options.method === 'DELETE') return json(200, { deleted: true });
-		if (options.url === `${BASE}/quota`) return json(200, { plan: 'starter', quota: 1000, used: 42 });
+		if (options.url === `${BASE}/quota`) return json(200, { plan: 'paid', quota: 1000, used: 42 });
 		throw new Error(`unexpected ${options.method} ${options.url}`);
 	};
 }
@@ -269,14 +269,14 @@ test('stops at a spent quota instead of retrying', async () => {
 		files: [['a.docx'], ['b.docx'], ['c.docx']],
 		continueOnFail: true,
 		parameters: { resource: 'document', operation: 'convertToPdf', binaryPropertyName: 'data' },
-		respond: () => json(429, { error: 'quota_exceeded', plan: 'dev', quota: 300, used: 330 }),
+		respond: () => json(429, { error: 'quota_exceeded', plan: 'dev', quota: 100, used: 110 }),
 	});
 	const output = await promise;
 
 	assert.equal(calls.length, 1);
 	assert.equal(output.length, 3);
 	for (const item of output) {
-		assert.equal(item.json.error, 'The Conv2pdf quota of this API key is used up');
+		assert.equal(item.json.error, 'The Conv2pdf balance of this API key is used up');
 	}
 });
 
@@ -300,7 +300,7 @@ test('a file error only fails its own item', async () => {
 		continueOnFail: true,
 		parameters: { resource: 'pdf', operation: 'compress', binaryPropertyName: 'data', quality: 'medium' },
 		respond: (options, n) =>
-			n === 1 ? json(422, { error: 'needs_password', plan: 'starter' }) : Conv2pdf(options),
+			n === 1 ? json(422, { error: 'needs_password', plan: 'paid' }) : Conv2pdf(options),
 	});
 	const output = await promise;
 
@@ -392,7 +392,7 @@ test('reads the quota of the API key', async () => {
 	const output = await promise;
 
 	assert.equal(route(calls[0]), `GET ${BASE}/quota`);
-	assert.deepEqual(output[0].json, { plan: 'starter', quota: 1000, used: 42 });
+	assert.deepEqual(output[0].json, { plan: 'paid', quota: 1000, used: 42 });
 });
 
 test('reads the output file name from Content-Disposition', () => {

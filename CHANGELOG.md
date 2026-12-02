@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 (2026-12-02)
+
+- The Conv2pdf API sells packs, paid once and valid 12 months from the latest pack, instead of monthly plans. A balance used up or expired gets a message that points to the packs, and the messages, the Get Quota description and the README give the size and merge limits of the free trial and of the packs.
+
 ## 1.3.0 (2026-11-18)
 
 - **Document > Convert Markdown to PDF** converts a Markdown (`.md`) file to PDF, laid out as GitHub shows it: tables, task lists, highlighted code and math included. The text must be saved as UTF-8.
