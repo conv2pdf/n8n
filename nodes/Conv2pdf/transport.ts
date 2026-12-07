@@ -152,6 +152,10 @@ const MESSAGES: Record<string, [message: string, description?: string]> = {
 		'This HTML file prints as a blank page',
 		'Nothing in it is drawn when printed: the file may be empty, or hide its content for printing.',
 	],
+	numbers_no_table: [
+		'This Numbers file contains no table',
+		'Conv2pdf converts only the tables of a Numbers file. For its charts, images and text boxes, open it in Numbers and choose File > Export To > PDF.',
+	],
 	invalid_url: ['This web page address cannot be converted'],
 	url_unreachable: [
 		'The web page could not be reached',
@@ -194,11 +198,10 @@ const MESSAGES: Record<string, [message: string, description?: string]> = {
 // What Conv2pdf found in a file that does not match the operation (`detected_type`).
 const CONTENT_HINTS: Record<string, string> = {
 	epub: 'This file is an EPUB e-book: use the E-Book > Convert to PDF operation.',
-	iwork_numbers:
-		'This file is a Numbers spreadsheet, which Conv2pdf does not convert. Open it in Numbers and choose File > Export To > PDF.',
 	iwork_keynote:
 		'This file is a Keynote presentation, which Conv2pdf does not convert. Open it in Keynote and choose File > Export To > PDF.',
-	iwork: 'Conv2pdf converts Apple Pages documents only, named with their .pages extension.',
+	iwork:
+		'Conv2pdf converts Apple Pages documents and Numbers spreadsheets, named with their .pages or .numbers extension.',
 	postscript: 'This file is PostScript or EPS: use the Document > Convert PostScript to PDF operation.',
 	xps: 'This file is an XPS document: use the Document > Convert XPS to PDF operation.',
 	markdown: 'This file is a Markdown document: use the Document > Convert Markdown to PDF operation.',

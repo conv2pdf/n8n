@@ -343,18 +343,19 @@ test('offers the PDF password only on the operations whose tool opens a protecte
 	]);
 });
 
-test('explains a Numbers file, which Conv2pdf does not convert', async () => {
-	const { promise } = run({
+test('explains a Numbers file with no table: only the tables of a Numbers file are converted', async () => {
+	const { promise, calls } = run({
 		files: [['budget.numbers']],
 		parameters: { resource: 'document', operation: 'convertToPdf', binaryPropertyName: 'data' },
-		respond: () => json(415, { error: 'unsupported_content', detected_type: 'iwork_numbers', plan: 'dev' }),
+		respond: () => json(422, { error: 'numbers_no_table', plan: 'dev' }),
 	});
 
 	await assert.rejects(promise, (error) => {
-		assert.equal(error.message, 'The file does not match this operation');
-		assert.match(error.description, /Numbers spreadsheet/);
+		assert.equal(error.message, 'This Numbers file contains no table');
+		assert.match(error.description, /only the tables of a Numbers file.*Export To > PDF/);
 		return true;
 	});
+	assert.equal(calls.length, 1);
 });
 
 test('stops at the first network failure', async () => {
@@ -501,6 +502,12 @@ test('explains why an address or a page range was refused', async () => {
 			json(415, { error: 'unsupported_content', detected_type: 'text_encoding' }),
 			'The file does not match this operation',
 			/not saved as UTF-8/,
+		],
+		[
+			{ resource: 'document', operation: 'convertToPdf', binaryPropertyName: 'data' },
+			json(415, { error: 'unsupported_content', detected_type: 'iwork' }),
+			'The file does not match this operation',
+			/Pages documents and Numbers spreadsheets, named with their \.pages or \.numbers extension/,
 		],
 		[
 			{ resource: 'document', operation: 'markdownToPdf', binaryPropertyName: 'data' },

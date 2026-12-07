@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2 (2026-12-07)
+
+- The Conv2pdf API converts Apple Numbers spreadsheets (`.numbers`) since December 6, as their tables only, without their charts, images or text boxes. The README and the message for an Apple file named without its extension no longer say that Numbers is not converted, and a Numbers file with no table gets a message that says so.
+
 ## 1.3.1 (2026-12-02)
 
 - The Conv2pdf API sells packs, paid once and valid 12 months from the latest pack, instead of monthly plans. A balance used up or expired gets a message that points to the packs, and the messages, the Get Quota description and the README give the size and merge limits of the free trial and of the packs.
