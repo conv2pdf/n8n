@@ -1,5 +1,5 @@
 import type { IDataObject, IExecuteFunctions, IHttpRequestOptions, JsonObject } from 'n8n-workflow';
-import { NodeApiError, sleep } from 'n8n-workflow';
+import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 
 import { version } from '../../package.json';
 
@@ -281,9 +281,106 @@ export function stopsTheRun(error: unknown): boolean {
 	return error instanceof NodeApiError && stopErrors.has(error);
 }
 
+// The error, then the errors under it: n8n wraps the error of a request in its own.
+function causes(error: unknown): object[] {
+	const chain: object[] = [];
+	for (
+		let current = error;
+		typeof current === 'object' && current !== null && !chain.includes(current);
+		current = (current as { cause?: unknown }).cause
+	) {
+		chain.push(current);
+	}
+	return chain;
+}
+
+// The code of the network error under an error, such as ECONNREFUSED or ETIMEDOUT.
+function networkCode(error: unknown): string | undefined {
+	for (const current of causes(error)) {
+		const { code } = current as { code?: unknown };
+		if (typeof code === 'string' && /^E[A-Z_]+$/.test(code)) return code;
+	}
+	return undefined;
+}
+
+// A request that n8n did not send (no credential), or aborted because the run was
+// cancelled: n8n words these itself.
+function stoppedByN8n(error: unknown): boolean {
+	return causes(error).some((current) => {
+		const { code, name } = current as { code?: unknown; name?: unknown };
+		return (
+			current instanceof NodeOperationError ||
+			code === 'ERR_CANCELED' ||
+			name === 'AbortError' ||
+			name === 'CanceledError'
+		);
+	});
+}
+
+// The connection was never made: nothing reached Conv2pdf.
+const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
+const TIMEOUTS = new Set(['ECONNABORTED', 'ETIMEDOUT', 'ESOCKETTIMEDOUT']);
+
+/**
+ * What a request that gets no response leaves unknown: `conversion` for the request that
+ * converts a file and counts it, `result` for the download of a conversion already counted.
+ */
+export type Stake = 'none' | 'conversion' | 'result';
+
+const networkErrors = new WeakSet<NodeApiError>();
+
+/** The error of a request that got no response at all. It stops the run. */
+function networkError(
+	this: IExecuteFunctions,
+	error: unknown,
+	itemIndex: number,
+	stake: Stake,
+): NodeApiError {
+	const code = networkCode(error);
+	const notSent = code !== undefined && NOT_SENT.has(code);
+	let message = 'The connection to Conv2pdf was lost';
+	if (notSent) message = 'Could not reach Conv2pdf';
+	else if (code !== undefined && TIMEOUTS.has(code)) message = 'Conv2pdf did not answer in time';
+	const advice = notSent
+		? 'Check the network connection of n8n and try again.'
+		: 'Try again in a moment.';
+	let description = advice;
+	if (stake === 'conversion') {
+		description = notSent
+			? `${advice} Nothing was sent.`
+			: `The conversion may have been made and counted. ${advice}`;
+	} else if (stake === 'result') {
+		description = `The file was converted and the conversion counted, but the result could not be downloaded. ${advice}`;
+	}
+	// The code stays out of the error response: n8n would replace the message with its own,
+	// which for a timeout or a lost connection suggests retrying.
+	const nodeError = new NodeApiError(
+		this.getNode(),
+		{ message, network_error: code ?? null } as JsonObject,
+		{ message, description, itemIndex },
+	);
+	stopErrors.add(nodeError);
+	networkErrors.add(nodeError);
+	return nodeError;
+}
+
+/** Whether the request of the error got no response at all. */
+export function isNetworkError(error: unknown): boolean {
+	return error instanceof NodeApiError && networkErrors.has(error);
+}
+
+export interface RequestOptions {
+	/** The input item the request is for. */
+	itemIndex: number;
+	/** What a request that gets no response leaves unknown. */
+	stake?: Stake;
+}
+
+/** A request to the API, retried on a rate limit. Any HTTP status comes back as a response. */
 export async function conv2pdfRequest(
 	this: IExecuteFunctions,
 	options: IHttpRequestOptions,
+	{ itemIndex, stake = 'none' }: RequestOptions,
 ): Promise<FullResponse> {
 	const request: IHttpRequestOptions = {
 		...options,
@@ -295,11 +392,19 @@ export async function conv2pdfRequest(
 	};
 
 	for (let attempt = 0; ; attempt++) {
-		const response = (await this.helpers.httpRequestWithAuthentication.call(
-			this,
-			'conv2pdfApi',
-			request,
-		)) as FullResponse;
+		let response: FullResponse;
+		try {
+			response = (await this.helpers.httpRequestWithAuthentication.call(
+				this,
+				'conv2pdfApi',
+				request,
+			)) as FullResponse;
+		} catch (error) {
+			// Wrapping an error of n8n again gives it back unchanged.
+			if (error instanceof NodeOperationError) throw new NodeOperationError(this.getNode(), error);
+			if (stoppedByN8n(error)) throw new NodeApiError(this.getNode(), error as JsonObject);
+			throw networkError.call(this, error, itemIndex, stake);
+		}
 		const code = errorCode(response);
 		const retryable =
 			(response.statusCode === 429 && code === 'rate_limited') ||

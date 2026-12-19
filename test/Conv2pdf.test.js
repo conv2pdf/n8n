@@ -3,6 +3,7 @@
 // Runs against the compiled node: `npm test` builds first.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { NodeApiError, NodeOperationError } = require('n8n-workflow');
 
 const { Conv2pdf } = require('../dist/nodes/Conv2pdf/Conv2pdf.node.js');
 const { fileNameFromDisposition } = require('../dist/nodes/Conv2pdf/transport.js');
@@ -91,6 +92,14 @@ function run({ files = [['report.docx']], parameters, continueOnFail = false, re
 }
 
 const route = (call) => `${call.options.method} ${call.options.url}`;
+
+// What n8n's httpRequestWithAuthentication throws when no response comes back: the error of
+// the request, whatever it is, wrapped in a NodeApiError.
+function networkFailure(code, message = `connect ${code} 203.0.113.10:443`) {
+	return new NodeApiError(NODE, Object.assign(new Error(message), { code }));
+}
+
+const CONVERT = { resource: 'document', operation: 'convertToPdf', binaryPropertyName: 'data' };
 
 test('converts a file: upload, download of the result, deletion from the server', async () => {
 	const { promise, calls } = run({
@@ -360,18 +369,145 @@ test('explains a Numbers file with no table: only the tables of a Numbers file a
 
 test('stops at the first network failure', async () => {
 	const { promise, calls } = run({
-		files: [['a.docx'], ['b.docx']],
+		files: [['a.docx'], ['b.docx'], ['c.docx']],
 		continueOnFail: true,
-		parameters: { resource: 'document', operation: 'convertToPdf', binaryPropertyName: 'data' },
+		parameters: CONVERT,
 		respond: () => {
-			throw Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' });
+			throw networkFailure('ECONNRESET', 'socket hang up');
 		},
 	});
 	const output = await promise;
 
 	assert.equal(calls.length, 1);
-	assert.equal(output.length, 2);
-	assert.ok(output.every((item) => typeof item.json.error === 'string'));
+	assert.deepEqual(
+		output.map((item) => item.json.error),
+		Array(3).fill('The connection to Conv2pdf was lost'),
+	);
+});
+
+test('says on a network failure whether the conversion may have been counted', async () => {
+	const NOT_SENT = 'Check the network connection of n8n and try again. Nothing was sent.';
+	const MAY_COUNT = 'The conversion may have been made and counted. Try again in a moment.';
+	const COUNTED =
+		'The file was converted and the conversion counted, but the result could not be downloaded.';
+	const cases = [
+		['POST', networkFailure('ECONNREFUSED'), 'Could not reach Conv2pdf', NOT_SENT],
+		[
+			'POST',
+			// The network error can sit deeper, under a `fetch failed` for example.
+			new NodeApiError(
+				NODE,
+				Object.assign(new TypeError('fetch failed'), {
+					cause: Object.assign(new Error('getaddrinfo ENOTFOUND api.conv2pdf.com'), {
+						code: 'ENOTFOUND',
+					}),
+				}),
+			),
+			'Could not reach Conv2pdf',
+			NOT_SENT,
+		],
+		['POST', networkFailure('ECONNABORTED', 'timeout of 120000ms exceeded'), 'Conv2pdf did not answer in time', MAY_COUNT],
+		['POST', networkFailure('ECONNRESET', 'socket hang up'), 'The connection to Conv2pdf was lost', MAY_COUNT],
+		['POST', new NodeApiError(NODE, new TypeError('terminated')), 'The connection to Conv2pdf was lost', MAY_COUNT],
+		[
+			'GET',
+			networkFailure('EHOSTUNREACH'),
+			'Could not reach Conv2pdf',
+			`${COUNTED} Check the network connection of n8n and try again.`,
+		],
+		['GET', networkFailure('ETIMEDOUT'), 'Conv2pdf did not answer in time', `${COUNTED} Try again in a moment.`],
+	];
+	for (const [method, failure, message, description] of cases) {
+		const Conv2pdf = api();
+		const { promise } = run({
+			parameters: CONVERT,
+			respond: (options) => {
+				if (options.method === method) throw failure;
+				return Conv2pdf(options);
+			},
+		});
+		await assert.rejects(promise, (error) => {
+			assert.equal(error.message, message, `${method} ${failure.message}`);
+			assert.equal(error.description, description, `${method} ${failure.message}`);
+			assert.equal(error.context.itemIndex, 0);
+			return true;
+		});
+	}
+});
+
+test('reads the quota once when Conv2pdf cannot be reached', async () => {
+	const { promise, calls } = run({
+		files: [[], [], []],
+		continueOnFail: true,
+		parameters: { resource: 'account', operation: 'getQuota' },
+		respond: () => {
+			throw networkFailure('ENOTFOUND', 'getaddrinfo ENOTFOUND api.conv2pdf.com');
+		},
+	});
+	const output = await promise;
+
+	assert.equal(calls.length, 1);
+	assert.deepEqual(output.map((item) => item.json.error), Array(3).fill('Could not reach Conv2pdf'));
+
+	const single = run({
+		files: [[]],
+		parameters: { resource: 'account', operation: 'getQuota' },
+		respond: () => {
+			throw networkFailure('ECONNRESET', 'socket hang up');
+		},
+	});
+	await assert.rejects(single.promise, {
+		message: 'The connection to Conv2pdf was lost',
+		description: 'Try again in a moment.',
+	});
+});
+
+test('keeps the result when the deletion from the server fails on the network', async () => {
+	const Conv2pdf = api();
+	const { promise, calls } = run({
+		files: [['a.docx'], ['b.docx']],
+		parameters: CONVERT,
+		respond: (options) => {
+			if (options.method === 'DELETE') throw networkFailure('ECONNRESET', 'socket hang up');
+			return Conv2pdf(options);
+		},
+	});
+	const output = await promise;
+
+	assert.equal(calls.filter((call) => call.options.method === 'DELETE').length, 2);
+	assert.deepEqual(
+		output.map((item) => item.binary.data.fileName),
+		['report.pdf', 'report.pdf'],
+	);
+});
+
+test('leaves a cancelled run and a missing credential to n8n', async () => {
+	const failures = [
+		new NodeApiError(
+			NODE,
+			Object.assign(new Error('canceled'), { name: 'CanceledError', code: 'ERR_CANCELED' }),
+		),
+		new NodeApiError(
+			NODE,
+			new NodeOperationError(
+				NODE,
+				'Node "conv2pdf" does not have any credentials of type "conv2pdfApi" set',
+			),
+		),
+		new NodeOperationError(NODE, 'Node "conv2pdf" does not have any credentials set'),
+	];
+	for (const failure of failures) {
+		const { promise } = run({
+			parameters: CONVERT,
+			respond: () => {
+				throw failure;
+			},
+		});
+		await assert.rejects(promise, (error) => {
+			assert.equal(error, failure);
+			return true;
+		});
+	}
 });
 
 test('reports a missing input file as an item error, without calling the API', async () => {

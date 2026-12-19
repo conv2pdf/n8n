@@ -15,6 +15,7 @@ import {
 	conv2pdfRequest,
 	fileNameFromDisposition,
 	header,
+	isNetworkError,
 	jsonBody,
 	stopsTheRun,
 	type FullResponse,
@@ -104,25 +105,31 @@ async function convert(
 	}
 	for (const [name, value] of Object.entries(fields)) form.append(name, String(value));
 
-	const converted = await conv2pdfRequest.call(this, {
-		method: 'POST',
-		url: `/convert/${tool}`,
-		body: form as unknown as IDataObject,
-	});
+	const converted = await conv2pdfRequest.call(
+		this,
+		{ method: 'POST', url: `/convert/${tool}`, body: form as unknown as IDataObject },
+		{ itemIndex, stake: 'conversion' },
+	);
 	if (converted.statusCode !== 200) throw apiError.call(this, converted, itemIndex);
 	const job = jsonBody(converted);
 	const jobId = String(job.job_id);
 
-	const download = await conv2pdfRequest.call(this, {
-		method: 'GET',
-		url: `/download/${jobId}`,
-		encoding: 'arraybuffer',
-	});
+	const download = await conv2pdfRequest.call(
+		this,
+		{ method: 'GET', url: `/download/${jobId}`, encoding: 'arraybuffer' },
+		{ itemIndex, stake: 'result' },
+	);
 	if (download.statusCode !== 200) throw apiError.call(this, download, itemIndex);
 
 	if (options.deleteAfterDownload !== false) {
-		// Best effort: Conv2pdf deletes the file after one hour anyway.
-		await conv2pdfRequest.call(this, { method: 'DELETE', url: `/job/${jobId}` });
+		// Best effort: Conv2pdf deletes the file after one hour anyway. The result is kept when
+		// the deletion gets no response.
+		try {
+			await conv2pdfRequest.call(this, { method: 'DELETE', url: `/job/${jobId}` }, { itemIndex });
+		} catch (error) {
+			// A cancelled run: wrapping its error again gives it back unchanged.
+			if (!isNetworkError(error)) throw new NodeApiError(this.getNode(), error as JsonObject);
+		}
 	}
 
 	const fileName =
@@ -182,12 +189,24 @@ export class Conv2pdf implements INodeType {
 				: new NodeApiError(this.getNode(), error as JsonObject, { itemIndex });
 
 		if (resource === 'account' && operation === 'getQuota') {
+			// Set once Conv2pdf cannot be reached: the other items are not sent.
+			let unreachable: NodeError | undefined;
 			for (let i = 0; i < items.length; i++) {
+				if (unreachable) {
+					fail(unreachable, { item: i });
+					continue;
+				}
 				let response: FullResponse;
 				try {
-					response = await conv2pdfRequest.call(this, { method: 'GET', url: '/quota' });
+					response = await conv2pdfRequest.call(
+						this,
+						{ method: 'GET', url: '/quota' },
+						{ itemIndex: i },
+					);
 				} catch (error) {
-					fail(asNodeError(error, i), { item: i });
+					const nodeError = asNodeError(error, i);
+					if (isNetworkError(error)) unreachable = nodeError;
+					fail(nodeError, { item: i });
 					continue;
 				}
 				if (response.statusCode === 200) {
@@ -259,9 +278,7 @@ export class Conv2pdf implements INodeType {
 				returnData.push({ ...output, pairedItem: { item: i } });
 			} catch (error) {
 				const nodeError = asNodeError(error, i);
-				// No HTTP response at all (network failure or timeout) also stops the run.
-				const noResponse = !(error instanceof NodeApiError || error instanceof NodeOperationError);
-				if (stopsTheRun(error) || noResponse) stopError = nodeError;
+				if (stopsTheRun(error)) stopError = nodeError;
 				fail(nodeError, { item: i });
 			}
 		}
