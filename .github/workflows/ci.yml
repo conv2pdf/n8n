@@ -1,15 +1,10 @@
+# Run by hand only, never on a push or a pull request: day to day, `npm test` and
+# `npm run lint` run locally, and publish.yml runs both again before it publishes.
+
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches:
-      - main
-
-# Cancel in-progress runs for the same branch/PR to avoid wasting CI minutes.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_dispatch:
 
 permissions:
   contents: read
