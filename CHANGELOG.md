@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3 (2026-12-19)
+
+- When Conv2pdf cannot be reached, the node stops the requests for the rest of the run instead of sending one for each item, Get Quota included. Its message says whether Conv2pdf could not be reached, with nothing sent, did not answer in time or lost the connection, and whether the conversion may have been counted.
+- An item whose result was downloaded no longer fails when its deletion from the server gets no response: Conv2pdf deletes the file after one hour anyway.
+
 ## 1.3.2 (2026-12-07)
 
 - The Conv2pdf API converts Apple Numbers spreadsheets (`.numbers`) since December 6, as their tables only, without their charts, images or text boxes. The README and the message for an Apple file named without its extension no longer say that Numbers is not converted, and a Numbers file with no table gets a message that says so.
